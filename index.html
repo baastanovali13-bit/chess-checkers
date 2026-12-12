@@ -1,0 +1,180 @@
+ <!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Шахматы и шашки</title>
+<meta name="claude:search" content="Игра в шахматы и шашки против компьютера. Выбираете фигуру, нажимаете на клетку, компьютер отвечает. Деревянная доска, классические правила: обязательное взятие в шашках, шах и мат в шахматах.">
+<style>
+:root{--bg:#efe6d6;--fg:#2b2118;--panel:#e0d2ba;--lt:#ecd9b0;--dk:#a87b4f;--hi:#e8c14a;--btn:#2b2118;--btnfg:#f6ecd9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1712;--fg:#f1e6d0;--panel:#2c241b;--btn:#f1e6d0;--btnfg:#1c1712}}
+:root[data-theme="dark"]{--bg:#1c1712;--fg:#f1e6d0;--panel:#2c241b;--btn:#f1e6d0;--btnfg:#1c1712}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;gap:14px;padding:48px 8px 24px}
+h1{margin:0;font-size:1.7rem;letter-spacing:.01em}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;background:var(--panel);color:var(--fg);border:2px solid var(--fg);border-radius:6px;padding:8px 16px;cursor:pointer}
+button.on{background:var(--btn);color:var(--btnfg)}
+button:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+#st{min-height:1.5em;font-size:1.1rem}
+#bd{--s:min(94vw,480px);box-sizing:border-box;width:var(--s);height:var(--s);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border:6px solid var(--fg);border-radius:4px}
+.sq{position:relative;overflow:hidden;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:calc(var(--s)/8*.78);line-height:1}
+.l{background:var(--lt)}.d{background:var(--dk)}
+.sel{box-shadow:inset 0 0 0 4px var(--hi)}
+.lm{background-image:linear-gradient(rgba(232,193,74,.45),rgba(232,193,74,.45))}
+.pc.wh{color:#fffaf0;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}
+.pc.bl{color:#1a120b}
+.ck{width:76%;height:76%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.5em;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+.ck.rd{background:#c0392b;color:#ffe08a;border:3px solid #f2a99f}
+.ck.bk{background:#222;color:#ffe08a;border:3px solid #666}
+.dot{position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(40,120,60,.75);pointer-events:none}
+#lg{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;padding:6px 12px}
+p.n{max-width:480px;margin:0;font-size:.9rem;opacity:.8;text-align:center}
+</style>
+</head>
+<body>
+<h1 id="h1">Шахматы и шашки</h1><button id="lg">RU</button>
+<div class="bar"><button id="tc" class="on">Шахматы</button><button id="tk">Шашки</button><button id="bk">Назад</button><button id="nw">Начать заново</button></div>
+<div id="st"></div>
+<div id="bd"></div>
+<p class="n" id="nt"></p>
+<p class="n" id="au">Автор игры: Т.Али</p>
+<script>
+const bd=document.getElementById('bd'),st=document.getElementById('st'),nt=document.getElementById('nt');
+let mode='chess',G,L='ru';
+const T={ru:{h:'Шахматы и шашки',c:'Шахматы',k:'Шашки',b:'Назад',n:'Начать заново',lg:'RU',you:'Ваш ход',think:'Компьютер думает…',chk:' — шах!',draw:'Пат — ничья.',lose:'Вы проиграли.',win:'Вы победили!',mate:' Мат.',au:'Автор игры: Т.Али',nc:'Рокировки и взятия на проходе нет. Пешка на последней линии становится ферзём. Вы играете белыми.',nk:'Брать шашки обязательно, серии взятий разрешены. Вы играете красными, ходите снизу вверх.'},en:{h:'Chess and Checkers',c:'Chess',k:'Checkers',b:'Undo',n:'Restart',lg:'EN',you:'Your move',think:'Computer is thinking…',chk:' — check!',draw:'Stalemate — draw.',lose:'You lost.',win:'You won!',mate:' Checkmate.',au:'Game author: T.Ali',nc:'No castling or en passant. A pawn reaching the last rank becomes a queen. You play white.',nk:'Captures are mandatory and multi-jumps are allowed. You play red and move up the board.'}};
+const isW=c=>c!=='.'&&c<'a';
+const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+
+/* ---------- ШАХМАТЫ ---------- */
+function cmoves(b,s){const out=[];
+ for(let i=0;i<64;i++){const c=b[i];if(c==='.'||(isW(c)?'w':'b')!==s)continue;
+  const t=c.toLowerCase(),r=i>>3,f=i&7;
+  const add=(r2,f2)=>{if(r2<0||r2>7||f2<0||f2>7)return 0;const j=r2*8+f2,d=b[j];
+   if(d==='.'){out.push({from:i,to:j});return 1}
+   if(isW(d)!==isW(c))out.push({from:i,to:j});return 2};
+  if(t==='p'){const d=s==='w'?-1:1;
+   if(r+d>=0&&r+d<8){
+    if(b[(r+d)*8+f]==='.'){out.push({from:i,to:(r+d)*8+f});
+     const sr=s==='w'?6:1;if(r===sr&&b[(r+2*d)*8+f]==='.')out.push({from:i,to:(r+2*d)*8+f})}
+    for(const df of[-1,1]){const f2=f+df;if(f2<0||f2>7)continue;const d2=b[(r+d)*8+f2];
+     if(d2!=='.'&&isW(d2)!==isW(c))out.push({from:i,to:(r+d)*8+f2})}}}
+  else if(t==='n'){for(const[a,e]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])add(r+a,f+e)}
+  else if(t==='k'){for(let a=-1;a<2;a++)for(let e=-1;e<2;e++)if(a||e)add(r+a,f+e)}
+  else{const dirs=[];if(t!=='b')dirs.push([1,0],[-1,0],[0,1],[0,-1]);if(t!=='r')dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+   for(const[a,e]of dirs){let k=1;while(add(r+a*k,f+e*k)===1)k++}}}
+ return out}
+function cap(b,m){const n=b.slice(),c=n[m.from];n[m.to]=c;n[m.from]='.';
+ if(c==='P'&&m.to<8)n[m.to]='Q';if(c==='p'&&m.to>55)n[m.to]='q';return n}
+function inChk(b,s){const ki=b.indexOf(s==='w'?'K':'k');if(ki<0)return true;
+ return cmoves(b,s==='w'?'b':'w').some(m=>m.to===ki)}
+const clegal=(b,s)=>cmoves(b,s).filter(m=>!inChk(cap(b,m),s));
+const CV={p:100,n:320,b:330,r:500,q:900,k:20000};
+function cev(b){let v=0;for(let i=0;i<64;i++){const c=b[i];if(c==='.')continue;const t=c.toLowerCase(),r=i>>3,f=i&7;
+ let x=CV[t];if(t==='p'||t==='n'||t==='b')x+=(4-Math.max(Math.abs(r-3.5),Math.abs(f-3.5)))*5;
+ v+=isW(c)?x:-x}return v}
+function cs(b,s,d,al,be){if(d===0)return cev(b);
+ const ms=cmoves(b,s);if(!ms.length)return 0;
+ ms.sort((x,y)=>(b[y.to]!=='.')-(b[x.to]!=='.'));
+ let best=s==='w'?-1e9:1e9;
+ for(const m of ms){const v=cs(cap(b,m),s==='w'?'b':'w',d-1,al,be);
+  if(s==='w'){if(v>best)best=v;if(v>al)al=v}else{if(v<best)best=v;if(v<be)be=v}
+  if(al>=be)break}
+ return best}
+function cai(b){const ms=clegal(b,'b');let best=1e9,pick=[];
+ for(const m of ms){const v=cs(cap(b,m),'w',2,-1e9,1e9);
+  if(v<best){best=v;pick=[m]}else if(v===best)pick.push(m)}
+ return pick[Math.floor(Math.random()*pick.length)]}
+
+/* ---------- ШАШКИ ---------- */
+function kjumps(b,i){const c=b[i],me=c.toLowerCase(),res=[];
+ const dirs=c<'a'?[[1,1],[1,-1],[-1,1],[-1,-1]]:(me==='r'?[[-1,1],[-1,-1]]:[[1,1],[1,-1]]);
+ const bb=b.slice();bb[i]='.';
+ const rec=(pos,caps)=>{let any=false;
+  for(const[a,e]of dirs){const r=(pos>>3)+a,f=(pos&7)+e,r2=r+a,f2=f+e;
+   if(r2<0||r2>7||f2<0||f2>7)continue;
+   const mj=r*8+f,l=r2*8+f2,x=bb[mj];
+   if(x!=='.'&&x.toLowerCase()!==me&&bb[l]==='.'&&!caps.includes(mj)){any=true;rec(l,[...caps,mj])}}
+  if(!any&&caps.length)res.push({from:i,to:pos,caps})};
+ rec(i,[]);return res}
+function kmoves(b,s){let jm=[],sm=[];
+ for(let i=0;i<64;i++){const c=b[i];if(c==='.'||c.toLowerCase()!==s)continue;
+  jm.push(...kjumps(b,i));
+  const dirs=c<'a'?[[1,1],[1,-1],[-1,1],[-1,-1]]:(s==='r'?[[-1,1],[-1,-1]]:[[1,1],[1,-1]]);
+  for(const[a,e]of dirs){const r=(i>>3)+a,f=(i&7)+e;
+   if(r>=0&&r<8&&f>=0&&f<8&&b[r*8+f]==='.')sm.push({from:i,to:r*8+f,caps:[]})}}
+ return jm.length?jm:sm}
+function kap(b,m){const n=b.slice();let c=n[m.from];n[m.from]='.';m.caps.forEach(x=>n[x]='.');
+ if(c==='r'&&m.to<8)c='R';if(c==='b'&&m.to>55)c='B';n[m.to]=c;return n}
+function kev(b){let v=0;for(let i=0;i<64;i++){const c=b[i];if(c==='.')continue;const r=i>>3;
+ if(c==='r')v+=10+(7-r)*.5;else if(c==='R')v+=16;else if(c==='b')v-=10+r*.5;else v-=16}return v}
+function ks(b,s,d,al,be){const ms=kmoves(b,s);
+ if(!ms.length)return s==='r'?-999-d:999+d;
+ if(d===0)return kev(b);
+ let best=s==='r'?-1e9:1e9;
+ for(const m of ms){const v=ks(kap(b,m),s==='r'?'b':'r',d-1,al,be);
+  if(s==='r'){if(v>best)best=v;if(v>al)al=v}else{if(v<best)best=v;if(v<be)be=v}
+  if(al>=be)break}
+ return best}
+function kai(b){const ms=kmoves(b,'b');let best=1e9,pick=[];
+ for(const m of ms){const v=ks(kap(b,m),'r',5,-1e9,1e9);
+  if(v<best){best=v;pick=[m]}else if(v===best)pick.push(m)}
+ return pick[Math.floor(Math.random()*pick.length)]}
+
+/* ---------- ИГРА ---------- */
+const M={
+ chess:{me:'w',ai:'b',moves:clegal,apply:cap,pick:cai,
+  start:()=>('rnbqkbnrpppppppp'+'.'.repeat(32)+'PPPPPPPPRNBQKBNR').split(''),
+  own:(c,me)=>isW(c)===(me==='w'),
+  note:'nc'},
+ checkers:{me:'r',ai:'b',moves:kmoves,apply:kap,pick:kai,
+  start:()=>{const b=[];for(let i=0;i<64;i++){const r=i>>3,f=i&7;b.push((r+f)%2?(r<3?'b':r>4?'r':'.'):'.')}return b},
+  own:(c,me)=>c.toLowerCase()===me,
+  note:'nk'}
+};
+const other=s=>s==='w'?'b':s==='b'?(mode==='chess'?'w':'r'):'b';
+function newGame(){const m=M[mode];G={b:m.start(),turn:m.me,me:m.me,sel:null,t:[],last:null,over:false,h:[]};
+ nt.textContent=T[L][m.note];status();render()}
+function status(){if(G.over){const t=T[L];st.textContent=G.res==='draw'?t.draw:(G.res==='lose'?t.lose:t.win)+(mode==='chess'?t.mate:'');return}
+ let s=G.turn===G.me?T[L].you:T[L].think;
+ if(mode==='chess'&&inChk(G.b,G.turn))s+=T[L].chk;st.textContent=s}
+function render(){bd.innerHTML='';
+ for(let i=0;i<64;i++){const r=i>>3,f=i&7,d=document.createElement('div');
+  d.className='sq '+((r+f)%2?'d':'l')+(G.sel===i?' sel':'')+(G.last&&G.last.includes(i)?' lm':'');
+  const c=G.b[i];
+  if(c!=='.'){const s=document.createElement('span');
+   if(mode==='chess'){s.textContent=GL[c.toLowerCase()];s.className='pc '+(isW(c)?'wh':'bl')}
+   else{s.className='ck '+(c.toLowerCase()==='r'?'rd':'bk');s.textContent=c<'a'?'★':''}
+   d.appendChild(s)}
+  if(G.t.some(m=>m.to===i)){const o=document.createElement('i');o.className='dot';d.appendChild(o)}
+  d.onclick=()=>click(i);bd.appendChild(d)}}
+function click(i){if(G.over||G.turn!==G.me)return;
+ const m=G.t.find(x=>x.to===i);
+ if(G.sel!=null&&m)return play(m);
+ const c=G.b[i];
+ if(c!=='.'&&M[mode].own(c,G.me)){G.sel=i;G.t=M[mode].moves(G.b,G.me).filter(x=>x.from===i)}
+ else{G.sel=null;G.t=[]}
+ render()}
+function play(m){if(G.turn===G.me)G.h.push({b:G.b.slice(),last:G.last});G.b=M[mode].apply(G.b,m);G.last=[m.from,m.to];G.sel=null;G.t=[];
+ G.turn=other(G.turn);
+ const ms=M[mode].moves(G.b,G.turn);
+ if(!ms.length){G.over=true;
+  G.res=(mode==='chess'&&!inChk(G.b,G.turn))?'draw':(G.turn===G.me?'lose':'win');status();
+  }
+ else status();
+ render();
+ if(!G.over&&G.turn!==G.me)setTimeout(()=>{const a=M[mode].pick(G.b);if(a)play(a)},350)}
+function setMode(x){mode=x;document.getElementById('tc').className=x==='chess'?'on':'';document.getElementById('tk').className=x==='checkers'?'on':'';newGame()}
+document.getElementById('tc').onclick=()=>setMode('chess');
+document.getElementById('tk').onclick=()=>setMode('checkers');
+document.getElementById('nw').onclick=newGame;
+document.getElementById('bk').onclick=()=>{if(!G.h.length||(G.turn!==G.me&&!G.over))return;const s=G.h.pop();G.b=s.b;G.last=s.last;G.turn=G.me;G.over=false;G.sel=null;G.t=[];status();render()};
+
+function applyLang(){const t=T[L];document.documentElement.lang=L;document.title=t.h;
+ document.getElementById('h1').textContent=t.h;document.getElementById('tc').textContent=t.c;document.getElementById('tk').textContent=t.k;document.getElementById('bk').textContent=t.b;document.getElementById('nw').textContent=t.n;document.getElementById('lg').textContent=t.lg;document.getElementById('au').textContent=t.au;
+ if(G){nt.textContent=t[M[mode].note];status()}}
+document.getElementById('lg').onclick=()=>{L=L==='ru'?'en':'ru';applyLang()};
+newGame();
+</script>
+</body>
+</html>
